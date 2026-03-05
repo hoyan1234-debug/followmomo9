@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>視覺訓練 - 專業教學版</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #000; overflow: hidden; touch-action: none;
+            font-family: -apple-system, sans-serif;
+        }
+
+        /* 啟動層 */
+        #start-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.98); z-index: 9999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; color: white;
+        }
+        #start-btn {
+            padding: 30px 60px; font-size: 35px; cursor: pointer;
+            background: #28a745; color: white; border: none; border-radius: 20px;
+        }
+
+        /* 遊戲主體 */
+        #target-container {
+            position: absolute; z-index: 10;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transform-origin: center center; -webkit-user-select: none;
+        }
+        #target-img {
+            background-size: contain; background-repeat: no-repeat; background-position: center;
+            width: 100%; height: 100%; pointer-events: none;
+        }
+
+        @keyframes butterfly-pulse {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.1); }
+        }
+        .pulsing { animation: butterfly-pulse 0.8s ease-in-out infinite alternate; }
+
+        #dwell-bar-container {
+            position: absolute; bottom: -30px; 
+            width: 100%; height: 20px; background: rgba(255,255,255,0.3);
+            border-radius: 10px; overflow: hidden; display: none;
+        }
+        #dwell-bar-fill { width: 0%; height: 100%; background: #FFFF00; }
+
+        /* UI 按鈕 */
+        #settings-btn {
+            position: fixed; top: 20px; left: 20px; z-index: 100;
+            background: rgba(255,255,255,0.2); color: white; border: 1px solid #fff;
+            padding: 15px 25px; border-radius: 12px; font-size: 20px;
+        }
+
+        /* 設定面板 */
+        #settings-panel {
+            position: fixed; top: 0; left: 0; width: 360px; max-width: 90vw; height: 100dvh; 
+            background: #1a1a1a; color: white; padding: 30px 20px; z-index: 1000; display: none;
+            overflow-y: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box;
+        }
+
+        .setting-item { margin-bottom: 25px; border-bottom: 1px solid #333; padding-bottom: 15px; }
+        label { display: block; margin-bottom: 10px; font-size: 20px; color: #00FFCC; }
+        input[type="range"] { width: 100%; height: 40px; }
+        
+        .checkbox-group { display: flex; flex-direction: column; gap: 15px; margin-top: 10px; }
+        .checkbox-item { display: flex; align-items: center; font-size: 20px; cursor: pointer; }
+        .checkbox-item input { width: 30px; height: 30px; margin-right: 15px; }
+
+        .btn-group { display: flex; flex-direction: column; gap: 15px; margin-top: 20px; }
+        #save-settings {
+            width: 100%; padding: 20px; background: #28a745; color: white; 
+            border: none; border-radius: 15px; font-size: 22px;
+        }
+        #exit-settings {
+            width: 100%; padding: 15px; background: #666; color: white; 
+            border: none; border-radius: 15px; font-size: 18px;
+        }
+
+        #counter {
+            position: fixed; top: 20px; right: 30px;
+            color: #FFFF00; font-size: 35px; font-weight: bold; pointer-events: none; z-index: 50;
+        }
+        #fw-canvas { position: fixed; top:0; left:0; pointer-events: none; z-index: 90; }
+    </style>
+</head>
+<body>
+
+    <div id="start-overlay">
+        <h1>視覺注視訓練</h1>
+        <button id="start-btn">開始教學</button>
+    </div>
+
+    <button id="settings-btn">⚙️ 設定</button>
+    <div id="counter">進度: 0 / 5</div>
+
+    <div id="settings-panel">
+        <h2 style="margin-top:0;">教學設定</h2>
+        
+        <div class="setting-item">
+            <label>圖片大小: <span id="size-val">250</span>px</label>
+            <input type="range" id="size-slider" min="150" max="500" value="250">
+        </div>
+
+        <div class="setting-item">
+            <label>⌛ 注視變身時間: <span id="dwell-val">1.0</span> 秒</label>
+            <input type="range" id="dwell-slider" min="0.5" max="3" step="0.5" value="1.0">
+        </div>
+
+        <div class="setting-item">
+            <label>🦋 蝴蝶展示時間: <span id="btimer-val">4.0</span> 秒</label>
+            <input type="range" id="btimer-slider" min="3" max="10" step="1" value="4">
+        </div>
+
+        <div class="setting-item">
+            <label>🐢 毛毛蟲速度 (秒)</label>
+            <input type="range" id="speed-slider" min="5" max="45" step="5" value="15">
+            <span id="speed-val">15</span> 秒走完全程
+        </div>
+
+        <div class="setting-item">
+            <label>🛤️ 移動路線 (可多選)</label>
+            <div class="checkbox-group">
+                <label class="checkbox-item"><input type="checkbox" class="path-opt" value="h" checked> 橫向 (左至右)</label>
+                <label class="checkbox-item"><input type="checkbox" class="path-opt" value="v" checked> 縱向 (上至下)</label>
+                <label class="checkbox-item"><input type="checkbox" class="path-opt" value="d" checked> 斜向 (對角線)</label>
+            </div>
+        </div>
+        
+        <div class="btn-group">
+            <button id="save-settings">儲存並重新開始</button>
+            <button id="exit-settings">返回遊戲 (不儲存)</button>
+        </div>
+        <div style="height: 40px;"></div>
+    </div>
+
+    <div id="target-container">
+        <div id="target-img"></div>
+        <div id="dwell-bar-container">
+            <div id="dwell-bar-fill"></div>
+        </div>
+    </div>
+
+    <canvas id="fw-canvas"></canvas>
+
+    <audio id="snd-magic" src="magic.mp3" preload="auto"></audio>
+    <audio id="snd-handsup" src="handsup.mp3" preload="auto"></audio>
+
+    <script>
+        const container = document.getElementById('target-container');
+        const img = document.getElementById('target-img');
+        const dwellBar = document.getElementById('dwell-bar-container');
+        const dwellFill = document.getElementById('dwell-bar-fill');
+        const sndMagic = document.getElementById('snd-magic');
+        const sndHandsup = document.getElementById('snd-handsup');
+
+        let score = 0;
+        let isTransforming = false; 
+        let config = { size: 250, speed: 15, dwell: 1.0, butterflyTime: 4.0, paths: ['h', 'v', 'd'] };
+        let dwellInterval = null;
+        let watchdogTimer = null;
+
+        // UI 連動
+        document.getElementById('size-slider').oninput = function() { document.getElementById('size-val').innerText = this.value; };
+        document.getElementById('dwell-slider').oninput = function() { document.getElementById('dwell-val').innerText = parseFloat(this.value).toFixed(1); };
+        document.getElementById('btimer-slider').oninput = function() { document.getElementById('btimer-val').innerText = parseFloat(this.value).toFixed(1); };
+        document.getElementById('speed-slider').oninput = function() { document.getElementById('speed-val').innerText = this.value; };
+
+        // 音效解鎖
+        function unlockAudio() {
+            [sndMagic, sndHandsup].forEach(a => { a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }); });
+        }
+        function forcePlay(audio) { audio.pause(); audio.currentTime = 0; audio.play().catch(()=>{}); }
+
+        document.getElementById('start-btn').onclick = () => {
+            unlockAudio();
+            document.getElementById('start-overlay').style.display = 'none';
+            startNextRound();
+        };
+
+        function startNextRound() {
+            if (watchdogTimer) clearTimeout(watchdogTimer);
+            isTransforming = false;
+            
+            img.style.backgroundImage = "url('momo.png')";
+            img.classList.remove('pulsing');
+            container.style.width = config.size + 'px';
+            container.style.height = config.size + 'px';
+            container.style.transform = 'scale(1)';
+            container.style.zIndex = 10;
+            dwellBar.style.display = 'none';
+            dwellFill.style.width = '0%';
+
+            const vw = window.innerWidth - config.size;
+            const vh = window.innerHeight - config.size;
+            
+            // 根據設定隨機選擇路徑
+            const mode = config.paths[Math.floor(Math.random() * config.paths.length)];
+            let sx, sy, ex, ey;
+
+            if(mode === 'h') { sy = ey = Math.random() * vh; sx = -config.size - 100; ex = window.innerWidth + 100; }
+            else if(mode === 'v') { sx = ex = Math.random() * vw; sy = -config.size - 100; ey = window.innerHeight + 100; }
+            else { 
+                // 斜向
+                if(Math.random() > 0.5) { sx = -100; sy = -100; ex = vw + 100; ey = vh + 100; } 
+                else { sx = vw + 100; sy = -100; ex = -100; ey = vh + 100; }
+            }
+
+            container.style.transition = 'none';
+            container.style.left = sx + 'px';
+            container.style.top = sy + 'px';
+            
+            setTimeout(() => {
+                if(isTransforming) return;
+                container.style.transition = `left ${config.speed}s linear, top ${config.speed}s linear`;
+                container.style.left = ex + 'px';
+                container.style.top = ey + 'px';
+                
+                watchdogTimer = setTimeout(() => { if (!isTransforming) startNextRound(); }, (config.speed * 1000) + 500);
+            }, 100);
+        }
+
+        // 注視邏輯
+        function handleStart() {
+            if (isTransforming) return;
+            dwellBar.style.display = 'block';
+            let start = Date.now();
+            clearInterval(dwellInterval);
+            dwellInterval = setInterval(() => {
+                let elapsed = Date.now() - start;
+                let percent = (elapsed / (config.dwell * 1000)) * 100;
+                dwellFill.style.width = Math.min(percent, 100) + '%';
+                if (elapsed >= config.dwell * 1000) { clearInterval(dwellInterval); doTransform(); }
+            }, 50);
+        }
+
+        container.onpointerdown = (e) => { e.preventDefault(); handleStart(); };
+        container.onpointerup = () => { clearInterval(dwellInterval); if(!isTransforming) { dwellBar.style.display='none'; dwellFill.style.width='0%'; } };
+
+        function doTransform() {
+            if (isTransforming) return;
+            isTransforming = true;
+            if (watchdogTimer) clearTimeout(watchdogTimer);
+
+            const rect = container.getBoundingClientRect();
+            container.style.transition = 'none';
+            container.style.left = rect.left + 'px';
+            container.style.top = rect.top + 'px';
+
+            img.style.backgroundImage = "url('butterfly.gif')";
+            forcePlay(sndMagic);
+
+            const minScreen = Math.min(window.innerWidth, window.innerHeight);
+            const scale = (minScreen * 0.85) / config.size;
+            const cx = (window.innerWidth - config.size) / 2;
+            const cy = (window.innerHeight - config.size) / 2;
+
+            setTimeout(() => {
+                container.style.transition = 'all 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+                container.style.zIndex = 999;
+                container.style.left = cx + 'px';
+                container.style.top = cy + 'px';
+                container.style.transform = `scale(${scale})`;
+                setTimeout(() => { if(isTransforming) img.classList.add('pulsing'); }, 800);
+            }, 50);
+
+            score++;
+            document.getElementById('counter').innerText = `進度: ${score} / 5`;
+            setTimeout(() => { if (score >= 5) triggerCelebration(); else startNextRound(); }, config.butterflyTime * 1000); 
+        }
+
+        // 設定面版按鈕
+        document.getElementById('settings-btn').onclick = () => {
+            document.getElementById('settings-panel').style.display = 'block';
+        };
+
+        document.getElementById('exit-settings').onclick = () => {
+            document.getElementById('settings-panel').style.display = 'none';
+        };
+
+        document.getElementById('save-settings').onclick = () => {
+            config.size = parseInt(document.getElementById('size-slider').value);
+            config.speed = parseInt(document.getElementById('speed-slider').value);
+            config.dwell = parseFloat(document.getElementById('dwell-slider').value);
+            config.butterflyTime = parseFloat(document.getElementById('btimer-slider').value);
+            
+            const opts = document.querySelectorAll('.path-opt:checked');
+            config.paths = Array.from(opts).map(o => o.value);
+            if(config.paths.length === 0) config.paths = ['h'];
+            
+            document.getElementById('settings-panel').style.display = 'none';
+            score = 0; 
+            document.getElementById('counter').innerText = `進度: 0 / 5`;
+            startNextRound();
+        };
+
+        function triggerCelebration() {
+            const canvas = document.getElementById('fw-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            forcePlay(sndHandsup);
+            let particles = [];
+            for(let i=0; i<150; i++) {
+                particles.push({ x: canvas.width/2, y: canvas.height/2, vx: (Math.random()-0.5)*20, vy: (Math.random()-0.5)*20, c: `hsl(${Math.random()*360},100%,50%)` });
+            }
+            let timer = setInterval(() => {
+                ctx.fillStyle = 'rgba(0,0,0,0.15)';
+                ctx.fillRect(0,0,canvas.width,canvas.height);
+                particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.2; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.fill(); });
+            }, 30);
+            setTimeout(() => { clearInterval(timer); ctx.clearRect(0,0,canvas.width,canvas.height); score = 0; document.getElementById('counter').innerText = `進度: 0 / 5`; startNextRound(); }, 10000); 
+        }
+    </script>
+</body>
+</html>
